@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Персонаж и бой 1 на 1</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;padding:14px;font:15px/1.4 system-ui,-apple-system,sans-serif;background:#0d0f15;color:#e8e9f0}
+h1{font-size:18px;margin:0 0 4px}
+h2{font-size:12px;margin:16px 0 6px;color:#9aa2b8;text-transform:uppercase;letter-spacing:.07em}
+.sub{color:#7d849b;font-size:13px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:8px;background:#161a24;padding:7px 10px;border-radius:9px;margin-bottom:6px}
+.row span{flex:1}
+button{font:inherit;border:0;border-radius:9px;background:#242a3a;color:#e8e9f0;cursor:pointer}
+.step{width:34px;height:34px;font-size:18px;line-height:1}
+.val{width:26px;text-align:center;font-variant-numeric:tabular-nums}
+.cta{display:block;width:100%;padding:15px;margin-top:12px;background:#4ade80;color:#07130c;font-weight:700;font-size:16px;border-radius:10px}
+.ghost{display:block;width:100%;padding:12px;margin-top:8px;border-radius:10px;background:#1b2030}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.cell{background:#161a24;border-radius:9px;padding:8px 10px;font-weight:600}
+.cell i{display:block;font-style:normal;color:#7d849b;font-size:11px;font-weight:400}
+.skill{background:#161a24;border-radius:9px;padding:8px 10px;margin-bottom:6px;font-size:14px}
+.skill.off{opacity:.45}
+.bar{height:6px;border-radius:4px;background:#0b0e15;overflow:hidden;margin:5px 0 3px}
+.bar i{display:block;height:100%;transition:width .25s}
+.om i{background:#8b7ce8}
+.hp i{background:#e05260}.en i{background:#5b9de0}
+.cards{display:flex;gap:8px;margin:10px 0}
+.card{flex:1;background:#161a24;border-radius:11px;padding:9px;min-width:0}
+.card .nm{font-weight:700;font-size:14px}
+.card .ar{color:#7d849b;font-size:11px;margin-bottom:6px}
+.mid{display:flex;justify-content:space-between;color:#7d849b;font-size:12px;margin:4px 0 8px}
+.log{background:#10131b;border-radius:10px;padding:9px 11px;font-size:13px;height:132px;overflow:hidden;margin-bottom:10px}
+.log div{margin-bottom:3px}
+.log .w{color:#9ee6a8}.log .l{color:#f08a94}.log .d{color:#8b91a7}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.acts button{padding:11px 8px;font-size:13px;text-align:left;line-height:1.2}
+.acts button:disabled{opacity:.3}
+.acts button .c{display:block;color:#7d849b;font-size:11px;margin-top:2px}
+.mono{color:#7d849b;font-size:12px}
+.big{font-size:22px;font-weight:700;margin:10px 0 4px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function(){
+'use strict';
+var A=[['S','Сила'],['V','Выносливость'],['T','Телосложение'],['L','Ловкость'],['I','Интеллект'],['H','Харизма'],['U','Удача']];
+var PAIR={'S,V':'Страж','S,T':'Головорез','S,L':'Мечник','S,I':'Боевой маг','S,H':'Военачальник','S,U':'Наёмник','V,T':'Варвар','V,L':'Копьеносец','V,I':'Друид','V,H':'Знаменосец','V,U':'Солдат','T,L':'Рыцарь','T,I':'Жрец','T,H':'Монах','T,U':'Стойкий','L,I':'Разведчик','L,H':'Пират','L,U':'Вор','I,H':'Волшебник','I,U':'Псионик','H,U':'Бард'};
+var TM={'обычный':1,'необычный':1.04,'редкий':1.08,'эпический':1.14,'легендарный':1.2};
+var SK={
+ strike:{n:'Удар',a:'S',b:'V',type:'melee',mult:1,cost:{en:2}},
+ charge:{n:'Рывок',type:'charge',cost:{en:1}},
+ block:{n:'Защита',type:'block',cost:{en:1}},
+ evade:{n:'Уход',type:'evade',cost:{en:2}},
+ crush:{n:'Сокрушающий удар',a:'S',b:'V',type:'melee',mult:1.45,req:{S:10},cost:{en:4}},
+ shot:{n:'Точный выстрел',a:'L',b:'S',type:'ranged',mult:1.2,crit:.1,req:{L:10},cost:{en:3}},
+ magic:{n:'Магические манипуляции',a:'I',b:'U',type:'magic',mult:1.3,req:{I:10},cost:{mp:5}},
+ breath:{n:'Второе дыхание',type:'heal',req:{V:10},cost:{en:2}},
+ skin:{n:'Железная кожа',type:'skin',req:{T:10},cost:{en:2}},
+ feint:{n:'Хитрый ход',a:'U',b:'H',type:'feint',mult:.9,req:{U:8,H:8},cost:{en:2}}
+};
+var ORDER=['strike','charge','block','evade','crush','shot','magic','breath','skin','feint'];
+var NICK=['Тень','Морпус','Вьюга','Руна','Змей','Пепел','Гром','Тихий','Крайт','Изида','Сет','Лот','Ахэльмар','Скол'];
+
+function fresh(){
+ var om={},aw={};
+ ORDER.forEach(function(k){om[k]=0;aw[k]=0;});
+ return {s:{S:5,V:5,T:5,L:5,I:5,H:5,U:5},free:10,om:om,aw:aw,wins:0,losses:0,nameWins:0,tour:0};
+}
+var KEY='sfera_base_v2',st;
+try{st=JSON.parse(localStorage.getItem(KEY));}catch(e){st=null;}
+if(!st||!st.om)st=fresh();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st));}catch(e){}}
+
+function sum(s){var t=0;A.forEach(function(a){t+=s[a[0]];});return t;}
+function der(s){
+ return {hp:Math.round(20+6*Math.pow(s.T,.6)+3*Math.pow(s.V,.6)),
+         en:Math.round(15+4*Math.pow(s.V,.7)+2*Math.pow(s.L,.7)),
+         mp:Math.round(4*s.I),
+         cw:Math.round(20+3*s.S+s.V)};
+}
+function archName(s){
+ var o=A.slice().sort(function(p,q){return s[q[0]]-s[p[0]];});
+ var k=o[0][0]+','+o[1][0];
+ if(!PAIR[k]){k=o[1][0]+','+o[0][0];}
+ return PAIR[k]||'Авантюрист';
+}
+function tierOf(s,om,names,tour){
+ var tot=sum(s),ot=0;
+ ORDER.forEach(function(k){ot+=om[k]||0;});
+ var v=tot+Math.round(ot/200);
+ var t=v<=55?'обычный':v<=70?'необычный':v<=85?'редкий':'эпический';
+ if(t==='эпический'&&!names)t='редкий';
+ if(tour)t='легендарный';
+ return {name:archName(s),tier:t,total:v};
+}
+function rankSt(k){return Math.min(10,Math.floor((st.om[k]||0)/100));}
+function unlocked(k){var r=SK[k].req||{};for(var q in r){if(st.s[q]<r[q])return false;}return true;}
+function okF(f,k){var r=SK[k].req||{};for(var q in r){if(f.s[q]<r[q])return false;}return true;}
+function rankOf(f,k){return Math.min(10,Math.floor((f.om[k]||0)/100));}
+function canPay(f,k){
+ var c=SK[k].cost||{};
+ if(c.en&&f.en<c.en)return false;
+ if(c.mp&&f.mp<c.mp)return false;
+ return true;
+}
+function pay(f,k){
+ var c=SK[k].cost||{};
+ if(!canPay(f,k))return false;
+ if(c.en)f.en-=c.en;
+ if(c.mp)f.mp-=c.mp;
+ return true;
+}
+function dmgBase(f,k){
+ var x=SK[k];
+ if(!x.a)return 0;
+ var v=(3+.9*Math.pow(f.s[x.a],.85)+.45*Math.pow(f.s[x.b],.85))*(x.mult||1);
+ v*=1+.12*rankOf(f,k);
+ v*=TM[f.tier]||1;
+ return v;
+}
+function mod(act,opp){
+ var t=SK[act].type,o=SK[opp].type;
+ if(t!=='melee'&&t!=='ranged'&&t!=='magic'&&t!=='feint')return 0;
+ if(o==='block')return t==='magic'?.85:.55;
+ if(o==='evade')return .25;
+ if(o==='charge')return 1.15;
+ if(o==='heal'||o==='skin')return 1.25;
+ return 1;
+}
+function off(f,act,oppAct,dist){
+ var x=SK[act];
+ if(!x.a)return {dmg:0,miss:false};
+ if(x.type==='melee'&&dist>0)return {dmg:0,miss:true};
+ var m=mod(act,oppAct);
+ if(m===0)return {dmg:0,miss:true};
+ var d=dmgBase(f,act)*m;
+ if(x.type==='ranged'&&dist===0)d*=.7;
+ if(f.pen>0)d*=.6;
+ var crit=Math.random()<(.05+.005*f.s.U+(x.crit||0));
+ if(crit)d*=2.5;
+ return {dmg:Math.max(1,Math.round(d)),crit:crit,miss:false};
+}
+
+function mkFighter(s,om,name,names,tour){
+ var d=der(s),t=tierOf(s,om,names,tour);
+ return {name:name,s:s,om:om,tier:t.tier,total:t.total,arch:t.name,
+         hp:d.hp,maxhp:d.hp,en:d.en,maxen:d.en,mp:d.mp,maxmp:d.mp,skin:0,pen:0};
+}
+function genOpp(){
+ var tot=sum(st.s);
+ var s={};A.forEach(function(a){s[a[0]]=5;});
+ var left=Math.max(0,tot-35),g=0;
+ while(left>0&&g++<500){
+  var k=A[Math.floor(Math.random()*7)][0];
+  if(s[k]>=16)continue;
+  s[k]++;left--;
+ }
+ var om={};
+ ORDER.forEach(function(k){om[k]=0;});
+ for(var i=0;i<5;i++){om[ORDER[Math.floor(Math.random()*ORDER.length)]]=100+Math.floor(Math.random()*250);}
+ om.strike=Math.max(om.strike,80);om.block=Math.max(om.block,80);
+ om.charge=Math.max(om.charge,80);om.evade=Math.max(om.evade,80);
+ om.shot=Math.max(om.shot,100);
+ var nm=NICK[Math.floor(Math.random()*NICK.length)];
+ return mkFighter(s,om,nm,Math.random()<.5?1:0,0);
+}
+
+var app=document.getElementById('app');
+var B=null;
+function cell(l,v){return '<div class="cell"><i>'+l+'</i>'+v+'</div>';}
+function distTxt(d){return d===0?'вплотную':d===1?'шаг':d===2?'далеко':'очень далеко';}
+
+function screenCreator(){
+ var d=der(st.s),t=tierOf(st.s,st.om,st.nameWins,st.tour);
+ var h='<h1>Персонаж</h1><div class="sub">Свободные очки вкладываешь сам. Очки мастерства растут только в бою и сами уходят в атрибут навыка.</div>';
+ A.forEach(function(a){
+  h+='<div class="row"><span>'+a[1]+'</span>'+
+     '<button class="step" data-k="'+a[0]+'" data-d="-1">&minus;</button>'+
+     '<b class="val">'+st.s[a[0]]+'</b>'+
+     '<button class="step" data-k="'+a[0]+'" data-d="1">+</button></div>';
+ });
+ h+='<div class="row"><span>Свободных очков</span><b>'+st.free+'</b></div>';
+ h+='<div class="grid2">'+cell('Здоровье',d.hp)+cell('Энергия',d.en)+cell('Мана',d.mp)+cell('Грузоподъёмность',d.cw)+'</div>';
+ h+='<div class="row"><span>Архетип</span><b>'+t.name+' · '+t.tier+'</b></div>';
+ h+='<div class="mono">Сумма с мастерством: '+t.total+'. Побед: '+st.wins+', именных: '+st.nameWins+'.</div>';
+ h+='<h2>Навыки</h2>';
+ ORDER.forEach(function(k){
+  var x=SK[k],u=unlocked(k),r=rankSt(k),om=st.om[k]||0,need='';
+  for(var q in (x.req||{})){need+=(need?', ':'')+q+' '+x.req[q];}
+  h+='<div class="skill '+(u?'':'off')+'"><b>'+x.n+'</b>'+
+     (need?' <span class="mono">нужно '+need+'</span>':'')+
+     '<div class="bar om"><i style="width:'+(om/10)+'%"></i></div>'+
+     '<div class="mono">'+om+' ОМ · ранг '+r+(u?'':' · закрыт')+'</div></div>';
+ });
+ h+='<button class="cta" data-nav="prep">На бой</button>';
+ h+='<button class="ghost" data-nav="reset">Сбросить</button>';
+ app.innerHTML=h;
+}
+
+function screenPrep(){
+ B={p:mkFighter(st.s,st.om,'Ты',st.nameWins,st.tour),e:genOpp(),dist:1,r:1,busy:false,log:[],used:{}};
+ B.p.isYou=true;
+ var h='<h1>Соперник найден</h1><div class="sub">Видно только архетип. Навыки раскроются по ходу боя.</div>';
+ h+='<div class="cards">'+
+   '<div class="card"><div class="nm">Ты</div><div class="ar">'+B.p.arch+' · '+B.p.tier+'</div><div class="mono">'+B.p.hp+' HP</div></div>'+
+   '<div class="card"><div class="nm">'+B.e.name+'</div><div class="ar">'+B.e.arch+' · '+B.e.tier+'</div><div class="mono">'+B.e.hp+' HP</div></div></div>';
+ h+='<div class="mono">Бой начинается на дистанции «шаг». Ближний удар требует вплотную.</div>';
+ h+='<button class="cta" data-nav="fight">Начать бой</button>';
+ h+='<button class="ghost" data-nav="creator">К прокачке</button>';
+ app.innerHTML=h;
+}
+
+function screenFight(){
+ var p=B.p,e=B.e;
+ var h='<div class="cards">'+
+  '<div class="card"><div class="nm">Ты</div><div class="ar">'+p.arch+' · '+p.tier+'</div>'+
+  '<div class="mono"><span id="thp">'+p.hp+'</span> HP</div><div class="bar hp"><i id="php"></i></div>'+
+  '<div class="bar en"><i id="pen"></i></div></div>'+
+  '<div class="card"><div class="nm">'+e.name+'</div><div class="ar">'+e.arch+' · '+e.tier+'</div>'+
+  '<div class="mono"><span id="ehp">'+e.hp+'</span> HP</div><div class="bar hp"><i id="ehpbar"></i></div>'+
+  '<div class="bar en"><i id="een"></i></div></div></div>';
+ h+='<div class="mid"><span id="rd">Раунд 1</span><span id="ds">Дистанция: шаг</span></div>';
+ h+='<div class="log" id="log"></div>';
+ h+='<div class="acts" id="acts"></div>';
+ app.innerHTML=h;
+ paint();paintActs(false);
+}
+
+function paint(){
+ var p=B.p,e=B.e;
+ function set(id,v){var n=document.getElementById(id);if(n)n.style.width=Math.max(0,Math.min(100,v*100))+'%';}
+ set('php',p.hp/p.maxhp);set('pen',p.en/p.maxen);
+ set('ehpbar',e.hp/e.maxhp);set('een',e.en/e.maxen);
+ var t;
+ t=document.getElementById('thp');if(t)t.textContent=p.hp;
+ t=document.getElementById('ehp');if(t)t.textContent=e.hp;
+ t=document.getElementById('rd');if(t)t.textContent='Раунд '+B.r;
+ t=document.getElementById('ds');if(t)t.textContent='Дистанция: '+distTxt(B.dist);
+ var lg=document.getElementById('log');
+ if(lg)lg.innerHTML=B.log.slice(-8).map(function(x){return '<div>'+x+'</div>';}).join('');
+}
+
+function paintActs(dis){
+ var box=document.getElementById('acts');
+ if(!box)return;
+ var h='';
+ ORDER.forEach(function(k){
+  if(!unlocked(k))return;
+  var x=SK[k],c=[];
+  if(x.cost&&x.cost.en)c.push('Э'+x.cost.en);
+  if(x.cost&&x.cost.mp)c.push('М'+x.cost.mp);
+  h+='<button data-act="'+k+'" '+(dis||!canPay(B.p,k)?'disabled':'')+'>'+x.n+'<span class="c">'+c.join(' ')+'</span></button>';
+ });
+ box.innerHTML=h;
+}
+
+function aiPick(){
+ var e=B.e;
+ var av=ORDER.filter(function(k){return okF(e,k)&&canPay(e,k);});
+ var hp=e.hp/e.maxhp;
+ if(hp<.4&&av.indexOf('breath')>=0&&Math.random()<.5)return 'breath';
+ if(B.dist>0){
+  if(av.indexOf('shot')>=0&&Math.random()<.6)return 'shot';
+  if(av.indexOf('magic')>=0&&Math.random()<.45)return 'magic';
+  if(av.indexOf('charge')>=0)return 'charge';
+ }
+ if(hp<.35&&av.indexOf('block')>=0&&Math.random()<.35)return 'block';
+ if(av.indexOf('skin')>=0&&e.skin===0&&Math.random()<.3)return 'skin';
+ var melee=av.filter(function(k){return SK[k].type==='melee';});
+ if(melee.length)return melee[Math.floor(Math.random()*melee.length)];
+ return 'block';
+}
+
+function resolve(pa,ea){
+ var p=B.p,e=B.e,out=[],dist=B.dist;
+ var po=off(p,pa,ea,dist),eo=off(e,ea,pa,dist);
+ var dE=po.dmg,dP=eo.dmg;
+ if(SK[pa].a&&p.pen>0)p.pen--;
+ if(SK[ea].a&&e.pen>0)e.pen--;
+ if(pa==='feint')e.pen=1;
+ if(ea==='feint')p.pen=1;
+ if(SK[ea].type==='block'&&dE>0){
+  var c1=Math.round(dmgBase(e,'strike')*.4);
+  dP+=c1;out.push('<span class="l">Контрудар соперника: '+c1+'.</span>');
+ }
+ if(SK[pa].type==='block'&&dP>0){
+  var c2=Math.round(dmgBase(p,'strike')*.4);
+  dE+=c2;out.push('<span class="w">Твой контрудар: '+c2+'.</span>');
+ }
+ if(e.skin>0)dE=Math.round(dE*.6);
+ if(p.skin>0)dP=Math.round(dP*.6);
+ if(po.miss&&SK[pa].a)out.push('<span class="d">Ты не достал соперника.</span>');
+ else if(dE>0)out.push('<span class="w">Ты наносишь '+dE+(po.crit?' — критическое попадание!':'')+'.</span>');
+ if(eo.miss&&SK[ea].a)out.push('<span class="d">Соперник промахнулся.</span>');
+ else if(dP>0)out.push('<span class="l">Соперник наносит '+dP+(eo.crit?' — критическое попадание!':'')+'.</span>');
+ if(pa==='breath'){
+  var h1=Math.round(p.maxhp*.25);
+  p.hp=Math.min(p.maxhp,p.hp+h1);
+  out.push('<span class="w">Восстановлено '+h1+' здоровья.</span>');
+ }
+ if(ea==='breath'){
+  var h2=Math.round(e.maxhp*.25);
+  e.hp=Math.min(e.maxhp,e.hp+h2);
+  out.push('<span class="l">Соперник восстановил '+h2+'.</span>');
+ }
+ if(pa==='skin'){p.skin=2;out.push('<span class="w">Ты под защитой.</span>');}
+ if(ea==='skin'){e.skin=2;out.push('<span class="l">Соперник усилил защиту.</span>');}
+ p.hp=Math.max(0,p.hp-dP);
+ e.hp=Math.max(0,e.hp-dE);
+ if(p.skin>0)p.skin--;
+ if(e.skin>0)e.skin--;
+ if(SK[pa].type==='charge')dist--;
+ if(SK[ea].type==='charge')dist--;
+ if(SK[pa].type==='evade')dist++;
+ if(SK[ea].type==='evade')dist++;
+ dist=Math.max(0,Math.min(3,dist));
+ p.en=Math.min(p.maxen,p.en+2);p.mp=Math.min(p.maxmp,p.mp+1);
+ e.en=Math.min(e.maxen,e.en+2);e.mp=Math.min(e.maxmp,e.mp+1);
+ return {logs:out,dist:dist};
+}
+
+function gainOm(f,k,d){
+ f.om[k]=Math.max(0,Math.min(1000,(f.om[k]||0)+d));
+ if(f.isYou)checkAw(k);
+}
+function checkAw(k){
+ st.aw[k]=st.aw[k]||0;
+ var thr=Math.min(10,Math.floor((st.om[k]||0)/100));
+ while(st.aw[k]<thr){
+  st.aw[k]++;
+  var x=SK[k],tgt=st.aw[k]<=6?x.a:x.b;
+  if(tgt)st.s[tgt]=Math.min(20,st.s[tgt]+1);
+ }
+ var d=der(st.s);
+ B.p.maxhp=d.hp;B.p.maxen=d.en;B.p.maxmp=d.mp;
+ if(B.p.hp>B.p.maxhp)B.p.hp=B.p.maxhp;
+}
+
+function doRound(pa){
+ if(!B||B.busy)return;
+ B.busy=true;
+ var ea=aiPick();
+ B.log.push('<span class="d">Раунд '+B.r+':</span> ты — '+SK[pa].n+'.');
+ paint();paintActs(true);
+ setTimeout(function(){
+  pay(B.p,pa);pay(B.e,ea);
+  B.log.push('<span class="d">Соперник — '+SK[ea].n+'.</span>');
+  var r=resolve(pa,ea);
+  r.logs.forEach(function(x){B.log.push(x);});
+  B.dist=r.dist;
+  gainOm(B.p,pa,20);
+  gainOm(B.e,ea,20);
+  B.used[pa]=1;
+  paint();
+  if(B.p.hp<=0||B.e.hp<=0){setTimeout(endFight,700);return;}
+  B.r++;B.busy=false;paint();paintActs(false);
+ },650);
+}
+
+function endFight(){
+ var win=B.p.hp>0,named=false;
+ if(win){
+  st.wins++;st.free++;
+  if(B.e.total>tierOf(st.s,st.om,st.nameWins,st.tour).total){named=true;st.nameWins++;}
+ }else{
+  st.losses++;
+ }
+ ORDER.forEach(function(k){
+  if(!B.used[k]&&st.om[k]>0)st.om[k]=Math.max(0,st.om[k]-15);
+ });
+ save();
+ var t=tierOf(st.s,st.om,st.nameWins,st.tour);
+ var h='<h1 class="big">'+(win?'Победа':'Поражение')+'</h1>';
+ h+='<div class="sub">'+(win?'Начислено свободное очко.':'Свободных очков нет, но ОМ за использованные навыки остались.')+'</div>';
+ if(named)h+='<div class="row"><span>Именная победа</span><b>есть</b></div><div class="mono">Соперник был сильнее тебя по сумме. Эпический архетип разблокирован.</div>';
+ h+='<div class="grid2">'+cell('Свободных очков',st.free)+cell('Побед',st.wins)+cell('Поражений',st.losses)+cell('Именных',st.nameWins)+'</div>';
+ h+='<div class="row"><span>Архетип</span><b>'+t.name+' · '+t.tier+'</b></div>';
+ h+='<div class="mono">Навыки, которые ты не использовал, потеряли по 15 ОМ.</div>';
+ h+='<button class="cta" data-nav="prep">Ещё бой</button>';
+ h+='<button class="ghost" data-nav="creator">К персонажу</button>';
+ app.innerHTML=h;
+}
+
+document.addEventListener('click',function(ev){
+ var b=ev.target.closest('button');
+ if(!b)return;
+ var d=b.dataset;
+ if(d.k){
+  var k=d.k,dd=+d.d;
+  if(dd>0){if(st.free<=0||st.s[k]>=16)return;st.s[k]++;st.free--;}
+  else{if(st.s[k]<=5)return;st.s[k]--;st.free++;}
+  save();screenCreator();return;
+ }
+ if(d.act){doRound(d.act);return;}
+ if(d.nav==='prep'){screenPrep();return;}
+ if(d.nav==='fight'){screenFight();return;}
+ if(d.nav==='creator'){screenCreator();return;}
+ if(d.nav==='reset'){st=fresh();save();screenCreator();return;}
+});
+
+screenCreator();
+})();
+</script>
+</body>
+</html>
